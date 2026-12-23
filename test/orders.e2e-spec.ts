@@ -1,12 +1,9 @@
 // Runs against the real database from .env (start it with `npm run db:up`
 // and seed it first). Creates its own products so it doesn't depend on seed data.
-import 'dotenv/config';
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from '../src/app.module.js';
-import { configureApp } from '../src/app.setup.js';
-import { PrismaService } from '../src/prisma/prisma.service.js';
+import type { PrismaService } from '../src/prisma/prisma.service.js';
+import { createTestApp, createUser, login } from './helpers.js';
 
 describe('Orders (e2e)', () => {
   let app: INestApplication;
@@ -14,23 +11,13 @@ describe('Orders (e2e)', () => {
   let customerId: number;
   let productA: number;
   let productB: number;
+  let token: string;
   const run = Date.now().toString(36).toUpperCase();
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = configureApp(moduleRef.createNestApplication());
-    await app.init();
-    prisma = app.get(PrismaService);
-
-    const user = await prisma.user.create({
-      data: {
-        email: `e2e-${run}@example.com`,
-        name: 'E2E Customer',
-        passwordHash: '!no-password',
-      },
-    });
+    ({ app, prisma } = await createTestApp());
+    const user = await createUser(prisma, `e2e-${run}@example.com`);
+    ({ token } = await login(app, user.email));
     const a = await prisma.product.create({
       data: {
         sku: `E2E-A-${run}`,
@@ -57,7 +44,7 @@ describe('Orders (e2e)', () => {
     await prisma.product.deleteMany({
       where: { id: { in: [productA, productB] } },
     });
-    await prisma.user.delete({ where: { id: customerId } });
+    await prisma.user.delete({ where: { id: customerId } }); // cascades to refresh_tokens
     await app.close();
   });
 
@@ -67,6 +54,7 @@ describe('Orders (e2e)', () => {
   it('creates an order, stores the price and lowers stock', async () => {
     const res = await request(app.getHttpServer())
       .post('/v1/orders')
+      .set('Authorization', `Bearer ${token}`)
       .send({ customerId, items: [{ productId: productA, quantity: 2 }] })
       .expect(201);
 
@@ -81,6 +69,7 @@ describe('Orders (e2e)', () => {
   it('rolls back the whole order when one product is short', async () => {
     const res = await request(app.getHttpServer())
       .post('/v1/orders')
+      .set('Authorization', `Bearer ${token}`)
       .send({
         customerId,
         items: [
@@ -104,11 +93,13 @@ describe('Orders (e2e)', () => {
     const key = `e2e-key-${run}`;
     const first = await request(app.getHttpServer())
       .post('/v1/orders')
+      .set('Authorization', `Bearer ${token}`)
       .set('Idempotency-Key', key)
       .send(body)
       .expect(201);
     const second = await request(app.getHttpServer())
       .post('/v1/orders')
+      .set('Authorization', `Bearer ${token}`)
       .set('Idempotency-Key', key)
       .send(body)
       .expect(201);
@@ -121,6 +112,7 @@ describe('Orders (e2e)', () => {
   it('answers 422 with the failing fields', async () => {
     const res = await request(app.getHttpServer())
       .post('/v1/orders')
+      .set('Authorization', `Bearer ${token}`)
       .send({ customerId, items: [{ productId: productA, quantity: 0 }] })
       .expect(422);
 
@@ -135,6 +127,7 @@ describe('Orders (e2e)', () => {
   it('caps the page size and rejects unknown sort fields', async () => {
     const res = await request(app.getHttpServer())
       .get('/v1/orders?limit=500&sort=password')
+      .set('Authorization', `Bearer ${token}`)
       .expect(422);
 
     expect(

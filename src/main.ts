@@ -13,11 +13,13 @@ async function bootstrap() {
   const docConfig = new DocumentBuilder()
     .setTitle('Orders API')
     .setDescription(
-      'Week 3 build: users, products and orders on PostgreSQL with Prisma. ' +
+      'Users, products and orders on PostgreSQL with Prisma (week 3), now behind ' +
+        'login with JWT access tokens and rotating refresh tokens (week 4). ' +
         'Orders are created in one transaction, lists are paginated, filtered and sorted. ' +
         'Every error has the shape { statusCode, error, message, details? }.',
     )
     .setVersion('1.0')
+    .addBearerAuth() // "Authorize" button: paste the accessToken from /v1/auth/login
     .build();
   SwaggerModule.setup('docs', app, () =>
     SwaggerModule.createDocument(app, docConfig),

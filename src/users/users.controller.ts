@@ -13,6 +13,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 import { PageQueryDto } from '../common/pagination.js';
@@ -22,6 +23,7 @@ import { UsersService } from './users.service.js';
 // New customers sign up through POST /v1/auth/register now, so there is
 // no POST /users any more.
 @ApiTags('users')
+@ApiBearerAuth()
 @Controller('users')
 export class UsersController {
   constructor(private readonly users: UsersService) {}

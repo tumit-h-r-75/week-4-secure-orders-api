@@ -41,3 +41,43 @@ Fix: dropped the leftover type on my dev database, `prisma migrate resolve --rol
 then changed the migration to add the column nullable, fill old rows with `!no-password`
 (not a bcrypt hash, so no password matches it and those users must reset), then
 `SET NOT NULL`.
+
+## Day 2: JWT, access and refresh tokens
+
+- A JWT is `header.payload.signature`, each part base64url. The payload is **readable by
+  anyone** (it's not encrypted), the signature only proves nobody changed it. I built one by
+  hand with `createHmac` and `@nestjs/jwt` accepted it; changing `role` to `ADMIN` without
+  the secret gave `invalid signature`, and an `alg: none` token was rejected
+  (`practice/day2-jwt/output.txt`). The guard also passes `algorithms: ['HS256']` so the
+  token can't choose its own algorithm.
+- **Access token**: JWT, 15 minutes, sent as `Authorization: Bearer ...`. The guard checks it
+  without a database call. The downside: it can't be taken back, it works until it expires,
+  even after logout. That's why it's short.
+- **Refresh token**: a random 32-byte string (not a JWT), 7 days, in an **HttpOnly cookie**
+  with `SameSite=Strict` and `Path=/v1/auth`. The database stores only its SHA-256.
+  SHA-256 is OK here (unlike passwords) because a random 32-byte value can't be guessed.
+- **Rotation**: every refresh revokes the old token and gives a new one in the same family.
+  If an old (already rotated) token comes back, two people have it, so the whole family is
+  revoked and the real user has to log in again. Logout revokes the family on the server, so
+  a copied cookie stops working too (`docs/proof/day2-tokens.txt`, steps 7-9).
+  Two refreshes racing with the same token: the revoke is `updateMany where revokedAt is
+  null`, so only one can win, the other is treated like a reuse.
+- **Where to keep tokens in a browser**: not `localStorage`. Any script on the page can read
+  it, so one XSS bug (or a bad npm package in the frontend) sends the token away. An HttpOnly
+  cookie can't be read by JavaScript at all. The access token lives in memory (a variable)
+  and is fetched again with `/refresh` after a page reload.
+- The role is read from the database again on every refresh, so changing someone's role takes
+  effect within 15 minutes, not after 7 days.
+- Every route needs a token now (global `APP_GUARD`), except the ones marked `@Public()`:
+  register, login, refresh, logout, health and reading products. Safer default: a new route
+  I forget to mark is closed, not open.
+
+### Problems
+
+- The orders e2e test couldn't log in (401). The test user was created with an upper-case
+  email (`e2e-MJ...@example.com`) straight through Prisma, but login lowercases the email
+  before looking it up. Register lowercases too, so real users were fine; the test helper
+  now lowercases like register does.
+- First version answered "already used" for a token revoked by logout and logged it as a
+  reuse attack. Split it: `replacedById` set = rotated before = reuse; revoked without a
+  replacement = logout or family revoke, plain "revoked".

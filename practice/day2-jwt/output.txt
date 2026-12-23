@@ -1,0 +1,18 @@
+1) token = header.payload.signature
+    eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicm9sZSI6IkNVU1RPTUVSIiwiaWF0IjoxNzk4MDIxOTk0LCJleHAiOjE3OTgwMjI4OTR9.6VY1HNiZ0-nneYVvoSigzF1axKWOFIguZjKGNDRmtC4
+
+2) anyone can read the payload, it is only base64url, not encrypted:
+    {"sub":"1","role":"CUSTOMER","iat":1798021994,"exp":1798022894}
+    -> never put a password, phone number, etc. in it
+
+3) @nestjs/jwt accepts my hand-made token:
+    { sub: '1', role: 'CUSTOMER', iat: 1798021994, exp: 1798022894 }
+
+4) change role to ADMIN but keep the old signature:
+    rejected: JsonWebTokenError: invalid signature
+
+5) "alg": "none" with no signature:
+    rejected: JsonWebTokenError: jwt signature is required
+
+6) expired token (exp 1 minute ago):
+    rejected: TokenExpiredError: jwt expired
