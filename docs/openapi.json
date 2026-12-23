@@ -26,16 +26,16 @@
         ]
       }
     },
-    "/v1/users": {
+    "/v1/auth/register": {
       "post": {
-        "operationId": "UsersController_create_v1",
+        "operationId": "AuthController_register_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateUserDto"
+                "$ref": "#/components/schemas/RegisterDto"
               }
             }
           }
@@ -72,11 +72,149 @@
             }
           }
         },
-        "summary": "Create a customer (with an optional profile)",
+        "summary": "Sign up as a customer",
         "tags": [
-          "users"
+          "auth"
         ]
-      },
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_login_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Log in: access token in the body, refresh token in a cookie",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "refresh_token": []
+          }
+        ],
+        "summary": "New access token. The refresh token is rotated (works once)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout_v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "refresh_token": []
+          }
+        ],
+        "summary": "Revoke this login's refresh tokens",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_me_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who am I (from the access token)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/users": {
       "get": {
         "operationId": "UsersController_list_v1",
         "parameters": [
@@ -114,9 +252,24 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Admins only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
-        "summary": "List customers, newest id last",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List users, newest id last (admin)",
         "tags": [
           "users"
         ]
@@ -146,6 +299,16 @@
               }
             }
           },
+          "403": {
+            "description": "Admins only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -157,7 +320,12 @@
             }
           }
         },
-        "summary": "Get one customer",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get one user (admin)",
         "tags": [
           "users"
         ]
@@ -178,6 +346,16 @@
           "204": {
             "description": ""
           },
+          "403": {
+            "description": "Admins only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -189,7 +367,12 @@
             }
           }
         },
-        "summary": "Soft delete a customer (sets deletedAt)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Soft delete a user (admin, sets deletedAt)",
         "tags": [
           "users"
         ]
@@ -220,6 +403,16 @@
               }
             }
           },
+          "403": {
+            "description": "Admins only (writes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "409": {
             "description": "SKU already used",
             "content": {
@@ -241,6 +434,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Create a product",
         "tags": [
           "products"
@@ -303,8 +501,23 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Admins only (writes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List products, filter by category slug or name",
         "tags": [
           "products"
@@ -335,6 +548,16 @@
               }
             }
           },
+          "403": {
+            "description": "Admins only (writes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -346,6 +569,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get one product",
         "tags": [
           "products"
@@ -384,6 +612,16 @@
               }
             }
           },
+          "403": {
+            "description": "Admins only (writes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -405,6 +643,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Change some fields of a product",
         "tags": [
           "products"
@@ -426,6 +669,16 @@
           "204": {
             "description": ""
           },
+          "403": {
+            "description": "Admins only (writes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -437,6 +690,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Soft delete a product (sets deletedAt)",
         "tags": [
           "products"
@@ -445,7 +703,7 @@
     },
     "/v1/orders": {
       "post": {
-        "description": "Checks the customer and products, lowers stock and saves the order with its items in one transaction. If any product is short on stock nothing is saved (409). Send an Idempotency-Key to make retries safe.",
+        "description": "The customer is taken from the access token. Checks the products, lowers stock and saves the order with its items in one transaction. If any product is short on stock nothing is saved (409). Send an Idempotency-Key to make retries safe.",
         "operationId": "OrdersController_create_v1",
         "parameters": [
           {
@@ -475,6 +733,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OrderResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -510,13 +778,18 @@
             }
           }
         },
-        "summary": "Place an order",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Place an order (customers)",
         "tags": [
           "orders"
         ]
       },
       "get": {
-        "description": "Example: /v1/orders?page=2&limit=20&status=PAID&customerId=5&from=2026-01-01&sort=-createdAt. Cursor mode: /v1/orders?paginate=cursor&limit=20, then add &cursor=<nextCursor>.",
+        "description": "Customers get only their own orders, admins get everyone's. Example: /v1/orders?page=2&limit=20&status=PAID&customerId=5&from=2026-01-01&sort=-createdAt. Cursor mode: /v1/orders?paginate=cursor&limit=20, then add &cursor=<nextCursor>.",
         "operationId": "OrdersController_list_v1",
         "parameters": [
           {
@@ -585,6 +858,7 @@
             "name": "customerId",
             "required": false,
             "in": "query",
+            "description": "Admins only. Customers always get their own orders, this is ignored for them.",
             "schema": {
               "example": 5,
               "type": "number"
@@ -651,6 +925,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List orders with filters, sorting and pagination",
         "tags": [
           "orders"
@@ -682,7 +961,7 @@
             }
           },
           "404": {
-            "description": "",
+            "description": "No such order, or it belongs to another customer",
             "content": {
               "application/json": {
                 "schema": {
@@ -692,6 +971,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get one order with its items",
         "tags": [
           "orders"
@@ -736,6 +1020,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Items of one order",
         "tags": [
           "orders"
@@ -744,7 +1033,7 @@
     },
     "/v1/orders/{id}/status": {
       "patch": {
-        "description": "PENDING -> PAID -> SHIPPED; PENDING or PAID -> CANCELLED (stock is put back).",
+        "description": "Admins: PENDING -> PAID -> SHIPPED; PENDING or PAID -> CANCELLED (stock is put back). Customers: only CANCELLED, only their own order, only while PENDING.",
         "operationId": "OrdersController_updateStatus_v1",
         "parameters": [
           {
@@ -773,6 +1062,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OrderResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
                 }
               }
             }
@@ -808,6 +1107,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Change order status",
         "tags": [
           "orders"
@@ -843,6 +1147,16 @@
               }
             }
           },
+          "403": {
+            "description": "Admins only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "422": {
             "description": "",
             "content": {
@@ -854,6 +1168,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Revenue and order count per month (cancelled orders excluded)",
         "tags": [
           "reports"
@@ -890,6 +1209,16 @@
               }
             }
           },
+          "403": {
+            "description": "Admins only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "422": {
             "description": "",
             "content": {
@@ -901,6 +1230,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Customers who spent the most",
         "tags": [
           "reports"
@@ -910,15 +1244,27 @@
   },
   "info": {
     "title": "Orders API",
-    "description": "Week 3 build: users, products and orders on PostgreSQL with Prisma. Orders are created in one transaction, lists are paginated, filtered and sorted. Every error has the shape { statusCode, error, message, details? }.",
+    "description": "Users, products and orders on PostgreSQL with Prisma (week 3), now behind login with JWT access tokens and rotating refresh tokens (week 4). Orders are created in one transaction, lists are paginated, filtered and sorted. Every error has the shape { statusCode, error, message, details? }.",
     "version": "1.0",
     "contact": {}
   },
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "refresh_token"
+      }
+    },
     "schemas": {
-      "CreateUserDto": {
+      "RegisterDto": {
         "type": "object",
         "properties": {
           "email": {
@@ -929,18 +1275,17 @@
             "type": "string",
             "example": "Rahim Uddin"
           },
-          "phone": {
+          "password": {
             "type": "string",
-            "example": "+8801700000000"
-          },
-          "address": {
-            "type": "string",
-            "example": "House 12, Road 5, Dhanmondi, Dhaka"
+            "example": "my long passphrase 2026",
+            "minLength": 10,
+            "maxLength": 72
           }
         },
         "required": [
           "email",
-          "name"
+          "name",
+          "password"
         ]
       },
       "ProfileResponseDto": {
@@ -977,6 +1322,14 @@
             "type": "string",
             "example": "Rahim Uddin"
           },
+          "role": {
+            "type": "string",
+            "enum": [
+              "CUSTOMER",
+              "ADMIN"
+            ],
+            "example": "CUSTOMER"
+          },
           "profile": {
             "nullable": true,
             "type": "object",
@@ -996,6 +1349,7 @@
           "id",
           "email",
           "name",
+          "role",
           "profile",
           "createdAt"
         ]
@@ -1049,6 +1403,50 @@
           "statusCode",
           "error",
           "message"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "rahim@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "my long passphrase 2026"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "TokenResponseDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+          },
+          "tokenType": {
+            "type": "string",
+            "example": "Bearer"
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 900,
+            "description": "Seconds until the access token expires"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserResponseDto"
+          }
+        },
+        "required": [
+          "accessToken",
+          "tokenType",
+          "expiresIn",
+          "user"
         ]
       },
       "UserPageDto": {
@@ -1286,10 +1684,6 @@
       "CreateOrderDto": {
         "type": "object",
         "properties": {
-          "customerId": {
-            "type": "number",
-            "example": 5
-          },
           "items": {
             "example": [
               {
@@ -1308,7 +1702,6 @@
           }
         },
         "required": [
-          "customerId",
           "items"
         ]
       },

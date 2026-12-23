@@ -20,6 +20,7 @@ async function bootstrap() {
     )
     .setVersion('1.0')
     .addBearerAuth() // "Authorize" button: paste the accessToken from /v1/auth/login
+    .addCookieAuth('refresh_token') // set by login, sent by the browser to /v1/auth/*
     .build();
   SwaggerModule.setup('docs', app, () =>
     SwaggerModule.createDocument(app, docConfig),

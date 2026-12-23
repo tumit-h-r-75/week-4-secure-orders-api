@@ -138,3 +138,28 @@ was still active. Fixed with `ALTER USER orders WITH PASSWORD ...` inside the co
 
 Not built this week. Notes on the code flow, account linking and TOTP + recovery codes:
 `docs/oauth-notes.md`.
+
+## Day 5: putting it together
+
+- Swagger has a Bearer "Authorize" button and documents the refresh cookie; exported to
+  `docs/openapi.json`.
+- Wrote `docs/RUNNING.md` and checked it from a fresh clone: without `.env`, `docker compose`
+  stops with `required variable POSTGRES_PASSWORD is missing a value`; with the copied
+  `.env.example`, the app stops with `JWT_ACCESS_SECRET: still the placeholder`. With a real
+  `.env` it started and `/health` answered.
+- `scripts/demo/full-demo.sh` + `docs/DEMO.md`: the 10 minute demo, output in
+  `docs/proof/full-demo.txt`.
+- Updated the week 3 transaction demo: it logs in as the seeded customer first, because
+  orders need a token now and the body has no `customerId`.
+- Final check: 11 unit tests, 23 e2e tests, lint and build pass.
+
+## Still not fully clear to me
+
+- A stolen access token still works for up to 15 minutes after logout. A deny-list (Redis
+  with the token's `jti` until it expires) would fix it, but then every request hits Redis
+  and the "no database call" advantage is gone. Not sure when it's worth it.
+- Refresh with two browser tabs: if both refresh at the same moment with the same cookie, one
+  of them is treated like a reuse and the login is revoked. Real apps seem to allow a short
+  grace period; I haven't built that.
+- How OAuth account linking should behave when the Google email isn't verified (I only wrote
+  notes).

@@ -1,132 +1,148 @@
 # Week 4: Secure Orders API
 
-Week 4 of my 12-week backend plan: **login, permissions and keeping secrets out of Git**.
-This repo starts as a copy of my week 3 Orders API (history kept); the week 4 work is
-added on top. Work in progress, the rest of this file still describes week 3.
+Week 4 of my 12-week backend plan: **identity, permissions and keeping secrets out of Git**.
 
----
+This repo starts as a copy of my [week 3 Orders API](https://github.com/tumit-h-r-75/week-3-orders-api)
+(git history kept, so the first 12 commits are week 3). Week 4 puts it behind a real login:
 
-Week 3 of my 12-week backend plan: **clean REST design, PostgreSQL and Prisma**.
+- sign up / log in with **bcrypt** password hashes
+- **JWT access tokens** (15 min, `Authorization: Bearer`) and **refresh tokens** in an
+  HttpOnly cookie, **rotated on every refresh**, reuse of an old one revokes the whole login
+- **logout** revokes on the server
+- **customer / admin** roles mapped to permissions, plus **ownership checks**: a customer only
+  sees and cancels their own orders
+- secrets only in `.env`, checked at startup; all my repos scanned with gitleaks, the one
+  real finding (DB password in `docker-compose.yml`) moved and rotated
+- Swagger with the Bearer button, a run guide and a 10 minute demo
 
-A small shop API: customers, products and orders. An order is created in **one transaction**
-(order + items + stock decrease, all or nothing), lists are **paginated, filtered and sorted**,
-routes are **versioned** (`/v1`), every error has **one shape**, and the API is documented
-with **Swagger**. One slow query was made fast with an index, with `EXPLAIN ANALYZE` before
-and after as proof.
-
-**Stack:** NestJS 12, TypeScript (strict), PostgreSQL 17, Prisma 7 (with the `pg` driver
-adapter), class-validator, Swagger, Vitest + Supertest, Docker Compose. MongoDB + Mongoose
-for the comparison part.
+**Stack:** NestJS 12, TypeScript (strict), PostgreSQL 17, Prisma 7, `@nestjs/jwt`, `bcryptjs`,
+`cookie-parser`, Zod (env check), class-validator, Swagger, Vitest + Supertest, Docker Compose,
+gitleaks.
 
 ## Run it
 
-```bash
-npm install                 # also runs `prisma generate`
-cp .env.example .env
-npm run db:up               # Postgres on localhost:5441 (docker compose)
-npx prisma migrate deploy   # creates the tables from prisma/migrations
-npm run db:seed             # 200 customers, 60 products, 1000 orders (faker)
-npm run start:dev
-```
-
-- API: http://localhost:3400/v1/orders
-- Swagger UI: http://localhost:3400/docs (raw document: `/docs-json`, also saved in [docs/openapi.json](docs/openapi.json))
-- Health: http://localhost:3400/health
+Short version (full guide with troubleshooting: [docs/RUNNING.md](docs/RUNNING.md)):
 
 ```bash
-curl -X POST localhost:3400/v1/orders \
-  -H 'content-type: application/json' -H 'Idempotency-Key: my-first-order-1' \
-  -d '{"customerId":5,"items":[{"productId":1,"quantity":2},{"productId":2,"quantity":1}]}'
-
-curl 'localhost:3400/v1/orders?status=PAID&customerId=5&sort=-createdAt&page=1&limit=20'
-curl 'localhost:3400/v1/orders?paginate=cursor&limit=20'
+npm install
+cp .env.example .env        # then fill in POSTGRES_PASSWORD (also in DATABASE_URL), JWT_ACCESS_SECRET, SEED_PASSWORD
+npm run db:up               # Postgres on localhost:5441
+npm run db:deploy           # migrations
+npm run db:seed             # demo data + 3 login accounts
+npm run build && npm run start:prod
 ```
 
-## Endpoints
+- Swagger: http://localhost:3400/docs (log in with `POST /v1/auth/login`, copy `accessToken`,
+  click **Authorize**). Saved copy: [docs/openapi.json](docs/openapi.json)
+- Demo accounts (password = `SEED_PASSWORD` from your `.env`): `customer@example.com`,
+  `customer2@example.com`, `admin@example.com`
 
-| | |
-| --- | --- |
-| `POST /v1/users`, `GET /v1/users`, `GET /v1/users/:id`, `DELETE /v1/users/:id` | customers (soft delete) |
-| `POST /v1/products`, `GET /v1/products?category=&search=`, `GET/PATCH/DELETE /v1/products/:id` | products |
-| `POST /v1/orders` (with optional `Idempotency-Key`) | place an order in one transaction |
-| `GET /v1/orders?page&limit&status&customerId&from&to&sort` or `?paginate=cursor&cursor=` | list orders |
-| `GET /v1/orders/:id`, `GET /v1/orders/:id/items`, `PATCH /v1/orders/:id/status` | one order, its items, status flow (cancel puts stock back) |
-| `GET /v1/reports/monthly-revenue?year=`, `GET /v1/reports/top-customers?limit=` | reports with `$queryRaw` |
+## Who can do what
 
-Full route plan with inputs, outputs and status codes (written before the code):
-[docs/api-design.md](docs/api-design.md).
+| Route | Without token | Customer | Admin |
+| --- | --- | --- | --- |
+| `POST /v1/auth/register`, `/login`, `/refresh`, `/logout` | yes | yes | yes |
+| `GET /v1/auth/me` | 401 | yes | yes |
+| `GET /v1/products`, `GET /v1/products/:id` | yes | yes | yes |
+| `POST/PATCH/DELETE /v1/products` | 401 | 403 | yes |
+| `POST /v1/orders` | 401 | yes, for themselves (customer from the token) | 403 |
+| `GET /v1/orders`, `/:id`, `/:id/items` | 401 | own orders only, others are 404 | all |
+| `PATCH /v1/orders/:id/status` | 401 | only `CANCELLED`, own order, while `PENDING` | all moves |
+| `/v1/users`, `/v1/reports/*` | 401 | 403 | yes |
 
-Error shape, for every error:
+Permissions per role: [src/auth/permissions.ts](src/auth/permissions.ts).
 
-```json
-{ "statusCode": 422, "error": "Unprocessable Entity", "message": "Validation failed",
-  "details": [{ "field": "items.0.quantity", "errors": ["quantity must not be less than 1"] }] }
+## How the login works
+
+```
+POST /v1/auth/login {email, password}
+  -> bcrypt.compare with the stored hash (same 401 for unknown email and wrong password)
+  <- body:   { accessToken (JWT, 15 min), tokenType: "Bearer", expiresIn: 900, user }
+  <- cookie: refresh_token=<random 32 bytes>; HttpOnly; SameSite=Strict; Path=/v1/auth (7 days)
+             (the database keeps only its SHA-256)
+
+any API call: Authorization: Bearer <accessToken>
+  -> JwtAuthGuard (global): signature + expiry, HS256 only -> req.user = {id, role}
+  -> PermissionsGuard (global): @RequirePermissions(...) -> 403 if missing
+  -> service: ownership (order.customerId === user.id unless admin) -> 404 if not yours
+
+POST /v1/auth/refresh (cookie)
+  -> token found, not revoked, not expired -> revoke it, issue a new one in the same family
+  -> token already rotated before = it was copied -> revoke the whole family -> 401
+POST /v1/auth/logout (cookie) -> revoke the family, clear the cookie
 ```
 
-## What I practiced, and where it is
+Code: [src/auth/](src/auth). Tests: [test/auth.e2e-spec.ts](test/auth.e2e-spec.ts),
+[test/permissions.e2e-spec.ts](test/permissions.e2e-spec.ts).
 
-| Topic | Where |
-| --- | --- |
-| REST naming, status codes, idempotency, flat routes | [docs/api-design.md](docs/api-design.md), `src/*/**.controller.ts` |
-| One error format, field-level validation errors | [src/common/http-error.filter.ts](src/common/http-error.filter.ts), [src/common/validation.ts](src/common/validation.ts) |
-| URI versioning `/v1` | [src/app.setup.ts](src/app.setup.ts) |
-| Swagger / OpenAPI with examples | DTOs (`@ApiProperty`), controllers (`@ApiOperation`, `@ApiResponse`), [docs/openapi.json](docs/openapi.json) |
-| Schema design: keys, 1-1 / 1-many / many-many, constraints, soft delete, price snapshot | [prisma/schema.prisma](prisma/schema.prisma), [docs/schema.md](docs/schema.md) |
-| CHECK constraints Prisma can't express | [hand-written migration](prisma/migrations/20261217085459_add_check_constraints/migration.sql) |
-| SQL: JOINs, GROUP BY/HAVING, subquery, CTE, window functions | [sql/reports.sql](sql/reports.sql), output in [docs/proof/reports-output.txt](docs/proof/reports-output.txt) |
-| Prisma migrations, queries, `include` vs `select`, seeding | [prisma/migrations](prisma/migrations), [prisma/seed.ts](prisma/seed.ts) |
-| `$queryRaw` with parameters (no SQL injection) | [src/reports/reports.service.ts](src/reports/reports.service.ts) |
-| Transaction for order creation, race on the last item, deadlock-safe lock order | [src/orders/orders.service.ts](src/orders/orders.service.ts), [docs/proof/transaction-demo.txt](docs/proof/transaction-demo.txt) |
-| Index + `EXPLAIN ANALYZE` before/after | [docs/proof/explain.md](docs/proof/explain.md) |
-| N+1 found with query logging and fixed | [scripts/n-plus-one.ts](scripts/n-plus-one.ts), [docs/proof/n-plus-one.txt](docs/proof/n-plus-one.txt) |
-| Offset vs cursor pagination, filters, safe sort list, max page size | [src/orders/dto/list-orders-query.dto.ts](src/orders/dto/list-orders-query.dto.ts), [docs/proof/explain.md](docs/proof/explain.md) |
-| Connection pool size | `DB_POOL_MAX` in [.env.example](.env.example), [src/prisma/prisma.service.ts](src/prisma/prisma.service.ts) |
-| MongoDB + Mongoose, embed vs reference | [mongo/](mongo), [docs/mongodb-vs-postgres.md](docs/mongodb-vs-postgres.md), [docs/proof/mongo-demo.txt](docs/proof/mongo-demo.txt) |
-| My notes / self-check answers | [docs/notes.md](docs/notes.md) |
+## The week's questions
+
+**Why hash a password and not encrypt it?**
+Encryption can be undone by whoever has the key, so a stolen database plus a stolen key means
+every password. A hash can't be turned back: login hashes what the user typed and compares.
+And it has to be a *slow* hash with a salt (bcrypt): on my laptop SHA-256 does ~266,000
+guesses a second on one core, bcrypt cost 12 about 1.6
+([practice/day1-hashing/output.txt](practice/day1-hashing/output.txt)).
+
+**401 or 403?**
+401 = the server doesn't know who you are (no token, broken token, expired token).
+403 = it knows who you are and you're not allowed (a customer calling `/v1/users`).
+For someone else's order I answer 404, so customers can't find out which order ids exist.
+
+**Where should the refresh token live, and why not localStorage?**
+In an HttpOnly cookie (here also `SameSite=Strict`, `Path=/v1/auth`, `Secure` in production),
+and on the server as a hash so it can be revoked. Any JavaScript on the page can read
+localStorage, so one XSS bug or a bad frontend package steals a 7-day token. JavaScript can't
+read an HttpOnly cookie. The short access token is kept in memory.
+
+**A secret got pushed to Git. What now?**
+Rotate it immediately (new key / new password), it counts as leaked the moment it's pushed.
+Check the logs for use of the old one. Only then remove it from the code and history and add a
+scan (`npm run secrets:scan`) so it doesn't happen again. Details:
+[docs/secrets.md](docs/secrets.md).
 
 ## Proof (outputs from my machine)
 
-| What | Result |
+| What | File |
 | --- | --- |
-| Index on `orders(customer_id, created_at)`, 101k rows | Seq Scan 10.0 ms -> Index Scan 0.95 ms ([explain.md](docs/proof/explain.md)) |
-| Deep page: OFFSET vs cursor | 28.0 ms vs 0.08 ms |
-| Orders list, 50 rows | naive 51 queries / ~230 ms -> `include` 2 queries / ~19 ms ([n-plus-one.txt](docs/proof/n-plus-one.txt)) |
-| Order with one short product | 409, stock and order count unchanged ([transaction-demo.txt](docs/proof/transaction-demo.txt)) |
-| 10 buyers, 3 left | 3 x 201, 7 x 409, stock 0, never negative |
-| Same Idempotency-Key twice at once | one order, both responses return it |
+| bcrypt: salts, cost timings, SHA-256 comparison, 72-byte limit | [practice/day1-hashing/output.txt](practice/day1-hashing/output.txt) |
+| Sign up / login, what the users table stores | [docs/proof/day1-auth.txt](docs/proof/day1-auth.txt) |
+| A JWT built by hand, forged role / `alg: none` / expired rejected | [practice/day2-jwt/output.txt](practice/day2-jwt/output.txt) |
+| Refresh rotation, reuse detection, logout | [docs/proof/day2-tokens.txt](docs/proof/day2-tokens.txt) |
+| Two customers and an admin: 401 / 403 / 404 cases | [docs/proof/day3-permissions.txt](docs/proof/day3-permissions.txt) |
+| gitleaks over all 4 repos, DB password rotation check | [docs/proof/day4-secret-scan.txt](docs/proof/day4-secret-scan.txt) |
+| The whole demo in one run | [docs/proof/full-demo.txt](docs/proof/full-demo.txt) |
 
-## Other scripts
+Tests: 11 unit (`npm test`), 23 e2e against the local database (`npm run test:e2e`).
 
-| Command | What it does |
-| --- | --- |
-| `npm run reports` | runs `sql/reports.sql` in the Postgres container |
-| `npm run seed:big` | adds 100,000 orders for the index experiment (`npm run db:seed` resets) |
-| `npm run explain` | `EXPLAIN ANALYZE` of the customer query and offset vs cursor |
-| `npm run demo:transactions` | the transaction / race / idempotency demo (API must be running) |
-| `npm run demo:n-plus-one` | counts queries for the naive and fixed orders list |
-| `npm run demo:mongo` | MongoDB catalog demo (`docker compose up -d mongo` first) |
-| `npm test` / `npm run test:e2e` | unit tests / e2e tests against the local database |
-| `PRISMA_LOG_QUERIES=true npm run start:dev` | prints every SQL query the API runs |
+## Docs
+
+- [docs/RUNNING.md](docs/RUNNING.md): from clone to running, plus problems I hit
+- [docs/DEMO.md](docs/DEMO.md): the 10 minute demo, what to show and say
+- [docs/week4-notes.md](docs/week4-notes.md): my notes for each day, with the problems
+- [docs/secrets.md](docs/secrets.md): scan results, rotation, what to do after a leak
+- [docs/oauth-notes.md](docs/oauth-notes.md): Google login and TOTP 2FA (notes only, not built)
+- Week 3 docs are still here: [docs/api-design.md](docs/api-design.md), [docs/schema.md](docs/schema.md),
+  [docs/notes.md](docs/notes.md), [docs/proof/explain.md](docs/proof/explain.md)
 
 ## Project structure
 
 ```
 src/
+  auth/        register/login/refresh/logout/me, JWT guard, permissions guard, refresh tokens
+  config/      env.ts: every setting checked with Zod at startup
   common/      error filter, validation pipe, pagination helpers
-  prisma/      PrismaService (one client, pg pool, optional query log)
-  health/      GET /health (checks the database)
-  users/  products/  orders/  reports/   one folder per feature: module, controller, service, dto/
-prisma/        schema.prisma, migrations/, seed.ts
-sql/           report queries, big seed, EXPLAIN script
-scripts/       transaction and N+1 demos
-mongo/         Mongoose models and demo
-docs/          design notes and proof outputs
-test/          e2e tests
+  users/  products/  orders/  reports/  health/  prisma/
+prisma/        schema.prisma, migrations/ (week 4: 20261217120000_add_auth), seed.ts
+practice/      day 1 hashing, day 2 JWT experiments
+scripts/       demo/ (day 1-3 checks, full demo), secret-scan.mjs, db-login-check.ts
+docs/          notes, run guide, demo, proof outputs
+test/          e2e tests (auth, permissions, orders) + helpers
 ```
 
-## Not done yet
+## Not done
 
-- Redis: only read about it, not used yet (planned for Week 8).
-- Isolation levels: I used conditional updates instead of `SERIALIZABLE`; I want to try a
-  serializable transaction and handle its retry error.
-- Not deployed anywhere yet, runs locally with Docker.
+- Google OAuth and TOTP 2FA for admins (optional this week): notes only.
+- Rate limiting on `/v1/auth/login` (brute force). Planned with Redis later.
+- No password reset / email verification flow; old seeded users have `!no-password`.
+- The CI workflow from week 2 still isn't pushed (my GitHub token lacks the `workflow` scope).
