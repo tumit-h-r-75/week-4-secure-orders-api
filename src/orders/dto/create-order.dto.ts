@@ -23,12 +23,9 @@ export class CreateOrderItemDto {
   quantity: number;
 }
 
+// No customerId any more: the customer is whoever the access token belongs
+// to. Sending one is a 422 (unknown field), so nobody can order as someone else.
 export class CreateOrderDto {
-  @ApiProperty({ example: 5 })
-  @IsInt()
-  @Min(1)
-  customerId: number;
-
   @ApiProperty({
     type: [CreateOrderItemDto],
     example: [

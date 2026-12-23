@@ -4,11 +4,18 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import type { AuthedRequest, AuthUser } from './auth-user.js';
+import type { Permission } from './permissions.js';
 
 export const IS_PUBLIC = 'isPublic';
 
 /** Every route needs a valid access token unless it is marked @Public(). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
+
+export const REQUIRED_PERMISSIONS = 'requiredPermissions';
+
+/** @RequirePermissions('products:write'): checked by PermissionsGuard, 403 if missing. */
+export const RequirePermissions = (...permissions: Permission[]) =>
+  SetMetadata(REQUIRED_PERMISSIONS, permissions);
 
 /** The logged-in user from the access token: @CurrentUser() user: AuthUser */
 export const CurrentUser = createParamDecorator(

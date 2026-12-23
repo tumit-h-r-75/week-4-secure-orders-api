@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,6 +9,8 @@ import {
 import { OrderStatus, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toPage } from '../common/pagination.js';
+import type { AuthUser } from '../auth/auth-user.js';
+import { can } from '../auth/permissions.js';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import type { ListOrdersQueryDto } from './dto/list-orders-query.dto.js';
 import type {
@@ -50,25 +53,27 @@ export class OrdersService {
    * stock, the first product's stock is not touched either.
    */
   async create(
+    user: AuthUser,
     dto: CreateOrderDto,
     idempotencyKey?: string,
   ): Promise<CreateOrderResult> {
+    const customerId = user.id; // from the token, never from the body
     const lines = mergeLines(dto.items);
 
     if (idempotencyKey) {
       const existing = await this.findByIdempotencyKey(idempotencyKey);
-      if (existing) return this.replay(existing, dto.customerId, lines);
+      if (existing) return this.replay(existing, customerId, lines);
     }
 
     try {
       const order = await this.prisma.$transaction(
         async (tx) => {
           const customer = await tx.user.findFirst({
-            where: { id: dto.customerId, deletedAt: null },
+            where: { id: customerId, deletedAt: null },
             select: { id: true },
           });
           if (!customer) {
-            throw new NotFoundException(`User ${dto.customerId} not found`);
+            throw new NotFoundException(`User ${customerId} not found`);
           }
 
           const ids = lines.map((l) => l.productId);
@@ -108,7 +113,7 @@ export class OrdersService {
 
           return tx.order.create({
             data: {
-              customerId: dto.customerId,
+              customerId,
               totalCents,
               idempotencyKey,
               items: {
@@ -134,16 +139,18 @@ export class OrdersService {
         err.code === 'P2002'
       ) {
         const existing = await this.findByIdempotencyKey(idempotencyKey);
-        if (existing) return this.replay(existing, dto.customerId, lines);
+        if (existing) return this.replay(existing, customerId, lines);
       }
       throw err;
     }
   }
 
-  async list(q: ListOrdersQueryDto) {
+  async list(user: AuthUser, q: ListOrdersQueryDto) {
+    // customers only ever see their own orders, whatever customerId they send
+    const customerId = can(user, 'orders:read:any') ? q.customerId : user.id;
     const where: Prisma.OrderWhereInput = {
       ...(q.status && { status: q.status }),
-      ...(q.customerId && { customerId: q.customerId }),
+      ...(customerId && { customerId }),
       ...((q.from || q.to) && {
         createdAt: {
           ...(q.from && { gte: new Date(q.from) }),
@@ -201,30 +208,58 @@ export class OrdersService {
     return toPage(rows.map(toSummary), total, q.page, q.limit);
   }
 
-  async findOne(id: number): Promise<OrderResponseDto> {
+  /**
+   * Someone else's order is a 404, not a 403: a 403 would tell a customer
+   * that order 1234 exists, and they could count our orders by trying ids.
+   */
+  async findOne(user: AuthUser, id: number): Promise<OrderResponseDto> {
     const order = await this.prisma.order.findUnique({
       where: { id },
       include: orderInclude,
     });
-    if (!order) throw new NotFoundException(`Order ${id} not found`);
+    if (!order || !canSee(user, order.customerId)) {
+      throw new NotFoundException(`Order ${id} not found`);
+    }
     return toOrderResponse(order);
   }
 
-  async findItems(id: number): Promise<OrderItemResponseDto[]> {
-    return (await this.findOne(id)).items;
+  async findItems(user: AuthUser, id: number): Promise<OrderItemResponseDto[]> {
+    return (await this.findOne(user, id)).items;
   }
 
   /**
    * Moves an order to the next status. Cancelling puts the stock back, in the
    * same transaction as the status change.
    */
-  async updateStatus(id: number, next: OrderStatus): Promise<OrderResponseDto> {
+  async updateStatus(
+    user: AuthUser,
+    id: number,
+    next: OrderStatus,
+  ): Promise<OrderResponseDto> {
     const order = await this.prisma.$transaction(async (tx) => {
       const current = await tx.order.findUnique({
         where: { id },
         include: { items: true },
       });
-      if (!current) throw new NotFoundException(`Order ${id} not found`);
+      if (!current || !canSee(user, current.customerId)) {
+        throw new NotFoundException(`Order ${id} not found`);
+      }
+      // admins move orders along; a customer may only cancel their own
+      // order, and only while it is still PENDING (nothing paid yet)
+      if (!can(user, 'orders:update-status')) {
+        const ownCancel =
+          next === OrderStatus.CANCELLED && can(user, 'orders:cancel:own');
+        if (!ownCancel) {
+          throw new ForbiddenException(
+            'Customers can only cancel their own orders',
+          );
+        }
+        if (current.status !== OrderStatus.PENDING) {
+          throw new ConflictException(
+            `Order ${id} is ${current.status}, only PENDING orders can be cancelled by the customer`,
+          );
+        }
+      }
       if (current.status === next) {
         throw new ConflictException(`Order ${id} is already ${next}`);
       }
@@ -263,7 +298,7 @@ export class OrdersService {
       });
     });
 
-    this.logger.log(`Order ${id} -> ${next}`);
+    this.logger.log(`Order ${id} -> ${next} by user ${user.id} (${user.role})`);
     return toOrderResponse(order);
   }
 
@@ -295,6 +330,13 @@ export class OrdersService {
     }
     return { order: toOrderResponse(existing), replayed: true };
   }
+}
+
+function canSee(user: AuthUser, customerId: number) {
+  return (
+    can(user, 'orders:read:any') ||
+    (can(user, 'orders:read:own') && customerId === user.id)
+  );
 }
 
 interface Line {
