@@ -40,6 +40,13 @@ describe('Orders (e2e)', () => {
   });
 
   afterAll(async () => {
+    // If beforeAll failed, customerId is undefined, and Prisma reads
+    // { customerId: undefined } as "no filter": this once deleted every
+    // order in my dev database. So only clean up what was really created.
+    if (customerId === undefined) {
+      await app?.close();
+      return;
+    }
     await prisma.order.deleteMany({ where: { customerId } });
     await prisma.product.deleteMany({
       where: { id: { in: [productA, productB] } },
@@ -55,7 +62,7 @@ describe('Orders (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/v1/orders')
       .set('Authorization', `Bearer ${token}`)
-      .send({ customerId, items: [{ productId: productA, quantity: 2 }] })
+      .send({ items: [{ productId: productA, quantity: 2 }] })
       .expect(201);
 
     expect(res.body.totalCents).toBe(2000);
@@ -71,7 +78,6 @@ describe('Orders (e2e)', () => {
       .post('/v1/orders')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        customerId,
         items: [
           { productId: productA, quantity: 1 },
           { productId: productB, quantity: 2 },
@@ -89,7 +95,7 @@ describe('Orders (e2e)', () => {
   });
 
   it('returns the same order for a repeated Idempotency-Key', async () => {
-    const body = { customerId, items: [{ productId: productA, quantity: 1 }] };
+    const body = { items: [{ productId: productA, quantity: 1 }] };
     const key = `e2e-key-${run}`;
     const first = await request(app.getHttpServer())
       .post('/v1/orders')
@@ -113,7 +119,7 @@ describe('Orders (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/v1/orders')
       .set('Authorization', `Bearer ${token}`)
-      .send({ customerId, items: [{ productId: productA, quantity: 0 }] })
+      .send({ items: [{ productId: productA, quantity: 0 }] })
       .expect(422);
 
     expect(res.body.details).toEqual([

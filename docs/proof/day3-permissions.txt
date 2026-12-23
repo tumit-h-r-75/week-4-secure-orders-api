@@ -1,0 +1,54 @@
+(customer2's first order is #304)
+
+== customer 1 lists orders: only their own, even when asking for customer 2
+$ [C1] GET /v1/orders?customerId=2&limit=3 
+{"items":[{"id":495,"customer":{"id":1,"name":"Demo Customer 1"},"status":"PENDING","totalCents":36200,"itemCount":1,"createdAt":"2026-09-29T03:05:37.747Z"},{"id":750,"customer":{"id":1,"name":"Demo Customer 1"},"status"
+
+== customer 1 opens customer 2's order -> 404 (not 403, so ids can't be probed)
+$ [C1] GET /v1/orders/304 
+{"statusCode":404,"error":"Not Found","message":"Order 304 not found"}  -> 404
+
+== customer 2 opens it -> 200
+$ [C2] GET /v1/orders/304 
+{"id":304,"customerId":2,"status":"PAID","totalCents":34200,"items":[{"productId":12,"productName":"Soft Metal Computer","quantity":2,"unitPriceCents":17100,"lineTotalCents":34200}],"createdAt":"2026-01-18T13:04:57.243Z"
+
+== customer 1 tries to order as customer 2 -> 422, customerId is not accepted any more
+$ [C1] POST /v1/orders {"customerId":2,"items":[{"productId":3,"quantity":1}]}
+{"statusCode":422,"error":"Unprocessable Entity","message":"Validation failed","details":[{"field":"customerId","errors":["property customerId should not exist"]}]}  -> 422
+
+== customer 1 places an order for themselves
+{"id":1001,"customerId":1,"status":"PENDING","totalCents":17900,"items":[{"productId":3,"productName":"Frozen Silk Chicken","quantity":1,"unitPriceCents":17900,"lineTotalCents":17900}],"createdAt":"2026-12-23T10:42:06.36
+
+== customer 1 marks it PAID -> 403 (only admins do that)
+$ [C1] PATCH /v1/orders/1001/status {"status":"PAID"}
+{"statusCode":403,"error":"Forbidden","message":"Customers can only cancel their own orders"}  -> 403
+
+== customer 2 cancels customer 1's order -> 404
+$ [C2] PATCH /v1/orders/1001/status {"status":"CANCELLED"}
+{"statusCode":404,"error":"Not Found","message":"Order 1001 not found"}  -> 404
+
+== customer 1 cancels their own PENDING order -> 200
+$ [C1] PATCH /v1/orders/1001/status {"status":"CANCELLED"}
+{"id":1001,"customerId":1,"status":"CANCELLED","totalCents":17900,"items":[{"productId":3,"productName":"Frozen Silk Chicken","quantity":1,"unitPriceCents":17900,"lineTotalCents":17900}],"createdAt":"2026-12-23T10:42:06.
+
+== customer tries admin things -> 403
+$ [C1] GET /v1/users?limit=1 
+{"statusCode":403,"error":"Forbidden","message":"Missing permission: users:read"}  -> 403
+
+$ [C1] GET /v1/reports/top-customers?limit=3 
+{"statusCode":403,"error":"Forbidden","message":"Missing permission: reports:read"}  -> 403
+
+$ [C1] POST /v1/products {"sku":"HACK-1","name":"Free stuff","priceCents":1,"stock":999}
+{"statusCode":403,"error":"Forbidden","message":"Missing permission: products:write"}  -> 403
+
+== anyone can read the catalog without a token
+$ [nobody] GET /v1/products/3
+{"id":3,"sku":"SKU-0003","name":"Frozen Silk Chicken","description":"Experience the fuchsia brilliance of our Cheese, perfect for pessimistic environments","priceCents":17900,"stock":96,"categories":[{"id":4,"name":"Elec
+
+== admin sees every order and can filter by customer
+$ [ADMIN] GET /v1/orders?customerId=2&limit=2 
+{"items":[{"id":879,"customer":{"id":2,"name":"Demo Customer 2"},"status":"PAID","totalCents":93500,"itemCount":4,"createdAt":"2026-11-11T02:37:04.802Z"},{"id":799,"customer":{"id":2,"name":"Demo Customer 2"},"status":"C
+
+$ [ADMIN] GET /v1/reports/top-customers?limit=3 
+[{"customerId":181,"name":"Rodrigo Koch","orders":9,"spentCents":1536300},{"customerId":184,"name":"Alva Ferry","orders":9,"spentCents":1234600},{"customerId":143,"name":"Paxton Hahn","orders":9,"spentCents":1210500}]  -
+

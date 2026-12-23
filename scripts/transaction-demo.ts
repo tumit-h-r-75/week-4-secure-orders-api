@@ -1,15 +1,30 @@
 // Proves that order creation is all-or-nothing and safe when people buy at
 // the same time. Needs the API running (npm run start:dev) and seeded data.
 //   npx tsx scripts/transaction-demo.ts
+// Week 4: orders need a logged-in customer now, so it logs in as the seeded
+// customer@example.com (password = SEED_PASSWORD from .env) first.
 import { createPrisma } from './lib/prisma.js';
 
 const API =
-  process.env.API_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
+  process.env.API_URL ?? `http://localhost:${process.env.PORT ?? 3400}`;
 const prisma = createPrisma();
 
 const A = 1; // product ids used in the demo
 const B = 2;
-const CUSTOMER = 5;
+let accessToken = '';
+
+async function loginAsCustomer() {
+  const res = await fetch(`${API}/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: 'customer@example.com',
+      password: process.env.SEED_PASSWORD,
+    }),
+  });
+  if (!res.ok) throw new Error(`login failed: ${res.status}`);
+  accessToken = ((await res.json()) as { accessToken: string }).accessToken;
+}
 
 async function placeOrder(
   items: { productId: number; quantity: number }[],
@@ -19,9 +34,10 @@ async function placeOrder(
     method: 'POST',
     headers: {
       'content-type': 'application/json',
+      authorization: `Bearer ${accessToken}`,
       ...(key && { 'idempotency-key': key }),
     },
-    body: JSON.stringify({ customerId: CUSTOMER, items }),
+    body: JSON.stringify({ items }),
   });
   const body = (await res.json()) as { id?: number; message?: string };
   return { status: res.status, body };
@@ -44,6 +60,7 @@ async function counts() {
 }
 
 async function main() {
+  await loginAsCustomer();
   const startStocks = { a: await stock(A), b: await stock(B) };
 
   console.log('1) One product is short on stock -> nothing is saved');

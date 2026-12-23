@@ -1,11 +1,13 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import {
+  ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnprocessableEntityResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
+import { RequirePermissions } from '../auth/decorators.js';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 import {
   MonthlyRevenueQueryDto,
@@ -19,6 +21,8 @@ import { ReportsService } from './reports.service.js';
 
 @ApiTags('reports')
 @ApiBearerAuth()
+@RequirePermissions('reports:read')
+@ApiForbiddenResponse({ type: ErrorResponseDto, description: 'Admins only' })
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}

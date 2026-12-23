@@ -49,7 +49,11 @@ export class ListOrdersQueryDto extends PageQueryDto {
   @IsEnum(OrderStatus)
   status?: OrderStatus;
 
-  @ApiPropertyOptional({ example: 5 })
+  @ApiPropertyOptional({
+    example: 5,
+    description:
+      'Admins only. Customers always get their own orders, this is ignored for them.',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

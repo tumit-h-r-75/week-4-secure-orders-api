@@ -81,3 +81,36 @@ then changed the migration to add the column nullable, fill old rows with `!no-p
 - First version answered "already used" for a token revoked by logout and logged it as a
   reuse attack. Split it: `replacedById` set = rotated before = reuse; revoked without a
   replacement = logout or family revoke, plain "revoked".
+
+## Day 3: roles and "is this yours?"
+
+- Two roles in the database: `CUSTOMER` (default) and `ADMIN` (only made by the seed, nobody
+  can register as one).
+- Instead of `@Roles('admin')` on every route I went one step further: a small map from role
+  to **permissions** (`src/auth/permissions.ts`) and `@RequirePermissions('products:write')`
+  on routes. A global `PermissionsGuard` runs after the JWT guard. A new role later
+  (e.g. support staff who can read all orders but not change them) is one line in the map.
+- **401 vs 403**: 401 = I don't know who you are (no token, bad token, expired token).
+  403 = I know who you are, you're just not allowed (customer calling `/v1/users`).
+- A role check alone is not enough: every customer has `orders:read:own`, so the **service**
+  checks that the order's `customerId` is the caller's id. That check can't live in a guard,
+  the guard doesn't have the order.
+- Someone else's order answers **404, not 403**. A 403 says "order 304 exists, just not
+  yours", so a customer could count our orders by trying ids. GitHub does the same for
+  private repos.
+- `customerId` is gone from the create-order body; the customer comes from the token. Before
+  this, any logged-in user could have ordered in someone else's name. Sending it now is a 422.
+- On `GET /v1/orders` a customer's `?customerId=` is ignored, they always get their own.
+- Customers may only cancel, only their own order, only while it's `PENDING`. `PAID`/`SHIPPED`
+  are admin only (403), cancelling a paid order needs an admin (refunds).
+- Products: reading is public, writing needs `products:write`. Users and reports: admin only.
+- Output of the check with two customers and the admin: `docs/proof/day3-permissions.txt`.
+
+### Problem: a failed test deleted every order in my database
+
+After the Day 2 login bug, the orders e2e `beforeAll` failed before `customerId` was set.
+`afterAll` still ran `prisma.order.deleteMany({ where: { customerId } })` with
+`customerId = undefined`, and Prisma treats an `undefined` field as "no filter", so it deleted
+all 1000 seeded orders. I only noticed on Day 3 when customer 2 had no orders in the demo.
+Reseeded, and the cleanup now returns early when setup didn't finish. Lesson: never let
+`undefined` reach a `deleteMany` / `updateMany` filter. The same bug was in my week 3 test.

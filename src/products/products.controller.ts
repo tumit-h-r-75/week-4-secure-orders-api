@@ -13,6 +13,7 @@ import {
 import {
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiForbiddenResponse,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -21,7 +22,7 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import { Public } from '../auth/decorators.js';
+import { Public, RequirePermissions } from '../auth/decorators.js';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { ListProductsQueryDto } from './dto/list-products-query.dto.js';
@@ -34,11 +35,16 @@ import { ProductsService } from './products.service.js';
 
 @ApiTags('products')
 @ApiBearerAuth()
+@ApiForbiddenResponse({
+  type: ErrorResponseDto,
+  description: 'Admins only (writes)',
+})
 @Controller('products')
 export class ProductsController {
   constructor(private readonly products: ProductsService) {}
 
   @Post()
+  @RequirePermissions('products:write')
   @ApiOperation({ summary: 'Create a product' })
   @ApiCreatedResponse({ type: ProductResponseDto })
   @ApiConflictResponse({
@@ -68,6 +74,7 @@ export class ProductsController {
   }
 
   @Patch(':id')
+  @RequirePermissions('products:write')
   @ApiOperation({ summary: 'Change some fields of a product' })
   @ApiOkResponse({ type: ProductResponseDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
@@ -77,6 +84,7 @@ export class ProductsController {
   }
 
   @Delete(':id')
+  @RequirePermissions('products:write')
   @HttpCode(204)
   @ApiOperation({ summary: 'Soft delete a product (sets deletedAt)' })
   @ApiNoContentResponse()
