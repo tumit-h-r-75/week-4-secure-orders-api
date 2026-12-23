@@ -3,7 +3,7 @@ import 'dotenv/config';
 import mongoose from 'mongoose';
 import { Category, Product } from './models.js';
 
-const url = process.env.MONGO_URL ?? 'mongodb://localhost:27027/shop_catalog';
+const url = process.env.MONGO_URL ?? 'mongodb://localhost:27028/shop_catalog';
 
 function show(title: string, value: unknown) {
   console.log(`\n${title}`);

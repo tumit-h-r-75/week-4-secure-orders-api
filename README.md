@@ -1,4 +1,10 @@
-# Week 3: Orders API (NestJS + PostgreSQL + Prisma)
+# Week 4: Secure Orders API
+
+Week 4 of my 12-week backend plan: **login, permissions and keeping secrets out of Git**.
+This repo starts as a copy of my week 3 Orders API (history kept); the week 4 work is
+added on top. Work in progress, the rest of this file still describes week 3.
+
+---
 
 Week 3 of my 12-week backend plan: **clean REST design, PostgreSQL and Prisma**.
 
@@ -17,23 +23,23 @@ for the comparison part.
 ```bash
 npm install                 # also runs `prisma generate`
 cp .env.example .env
-npm run db:up               # Postgres on localhost:5440 (docker compose)
+npm run db:up               # Postgres on localhost:5441 (docker compose)
 npx prisma migrate deploy   # creates the tables from prisma/migrations
 npm run db:seed             # 200 customers, 60 products, 1000 orders (faker)
 npm run start:dev
 ```
 
-- API: http://localhost:3000/v1/orders
-- Swagger UI: http://localhost:3000/docs (raw document: `/docs-json`, also saved in [docs/openapi.json](docs/openapi.json))
-- Health: http://localhost:3000/health
+- API: http://localhost:3400/v1/orders
+- Swagger UI: http://localhost:3400/docs (raw document: `/docs-json`, also saved in [docs/openapi.json](docs/openapi.json))
+- Health: http://localhost:3400/health
 
 ```bash
-curl -X POST localhost:3000/v1/orders \
+curl -X POST localhost:3400/v1/orders \
   -H 'content-type: application/json' -H 'Idempotency-Key: my-first-order-1' \
   -d '{"customerId":5,"items":[{"productId":1,"quantity":2},{"productId":2,"quantity":1}]}'
 
-curl 'localhost:3000/v1/orders?status=PAID&customerId=5&sort=-createdAt&page=1&limit=20'
-curl 'localhost:3000/v1/orders?paginate=cursor&limit=20'
+curl 'localhost:3400/v1/orders?status=PAID&customerId=5&sort=-createdAt&page=1&limit=20'
+curl 'localhost:3400/v1/orders?paginate=cursor&limit=20'
 ```
 
 ## Endpoints
