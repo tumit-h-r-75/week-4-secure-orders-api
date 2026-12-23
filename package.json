@@ -26,7 +26,8 @@
     "demo:n-plus-one": "tsx scripts/n-plus-one.ts",
     "seed:big": "docker compose exec -T postgres psql -U orders -d orders -P pager=off -f - < sql/seed-big.sql",
     "explain": "docker compose exec -T postgres psql -U orders -d orders -P pager=off -f - < sql/explain-orders.sql",
-    "demo:mongo": "tsx mongo/catalog-demo.ts"
+    "demo:mongo": "tsx mongo/catalog-demo.ts",
+    "secrets:scan": "node scripts/secret-scan.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

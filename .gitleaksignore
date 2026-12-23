@@ -1,0 +1,8 @@
+# Checked by hand, none of these are real secrets (see docs/secrets.md):
+# day2-tokens.txt: access tokens cut to the first 20 characters (only the JWT header)
+d68db7865a607dc914cc311ff34c35448b5188aa:docs/proof/day2-tokens.txt:generic-api-key:7
+d68db7865a607dc914cc311ff34c35448b5188aa:docs/proof/day2-tokens.txt:generic-api-key:21
+# practice JWT signed with a random key that only existed while the script ran, expired after 15 min
+d68db7865a607dc914cc311ff34c35448b5188aa:practice/day2-jwt/output.txt:jwt:2
+# made-up secret for the env validation test
+d68db7865a607dc914cc311ff34c35448b5188aa:src/config/env.spec.ts:generic-api-key:5

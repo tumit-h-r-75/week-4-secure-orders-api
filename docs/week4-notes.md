@@ -114,3 +114,27 @@ After the Day 2 login bug, the orders e2e `beforeAll` failed before `customerId`
 all 1000 seeded orders. I only noticed on Day 3 when customer 2 had no orders in the demo.
 Reseeded, and the cleanup now returns early when setup didn't finish. Lesson: never let
 `undefined` reach a `deleteMany` / `updateMany` filter. The same bug was in my week 3 test.
+
+## Day 4: secrets
+
+- Scanned all 4 repos (full history) with gitleaks, plus a grep for things gitleaks misses.
+  Results and what I did: `docs/secrets.md`, raw output `docs/proof/day4-secret-scan.txt`.
+- Real finding: `POSTGRES_PASSWORD: orders` hard-coded in `docker-compose.yml` since week 3.
+  Now compose reads it from `.env` (`${POSTGRES_PASSWORD:?...}`), and I rotated it.
+- False positives: test-only API key in week 2, shortened tokens / a practice JWT / a fake test
+  secret here. Checked each by hand; the week 4 ones are in `.gitleaksignore` with a reason.
+- `npm run secrets:scan` runs the scan again before a push.
+- Leaked secret = rotate first, clean history second. Deleting the commit doesn't un-leak it.
+
+### Problem: new DB password in `.env`, app can't connect
+
+After moving the password to `.env` with a new value, every connection failed with
+`password authentication failed for user "orders"`. The official Postgres image only uses
+`POSTGRES_PASSWORD` when it creates the data volume; mine already existed, so the old password
+was still active. Fixed with `ALTER USER orders WITH PASSWORD ...` inside the container.
+`scripts/db-login-check.ts` shows the new password working and the old one refused.
+
+## Google OAuth and TOTP (optional)
+
+Not built this week. Notes on the code flow, account linking and TOTP + recovery codes:
+`docs/oauth-notes.md`.

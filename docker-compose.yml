@@ -1,16 +1,20 @@
 services:
   postgres:
     image: postgres:17-alpine
+    # Values come from .env (docker compose reads it automatically).
+    # :? stops `docker compose up` with a clear message if one is missing.
+    # Note: Postgres only reads these when the volume is created the first
+    # time. Changing POSTGRES_PASSWORD later needs ALTER USER (see docs/secrets.md).
     environment:
-      POSTGRES_USER: orders
-      POSTGRES_PASSWORD: orders
-      POSTGRES_DB: orders
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
     ports:
       - "5441:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
