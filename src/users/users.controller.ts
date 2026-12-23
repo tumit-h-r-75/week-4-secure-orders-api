@@ -1,46 +1,30 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
   HttpCode,
   Param,
   ParseIntPipe,
-  Post,
   Query,
 } from '@nestjs/common';
 import {
-  ApiConflictResponse,
-  ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
-  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
 import { PageQueryDto } from '../common/pagination.js';
-import { CreateUserDto } from './dto/create-user.dto.js';
 import { UserPageDto, UserResponseDto } from './dto/user-response.dto.js';
 import { UsersService } from './users.service.js';
 
+// New customers sign up through POST /v1/auth/register now, so there is
+// no POST /users any more.
 @ApiTags('users')
 @Controller('users')
 export class UsersController {
   constructor(private readonly users: UsersService) {}
-
-  @Post()
-  @ApiOperation({ summary: 'Create a customer (with an optional profile)' })
-  @ApiCreatedResponse({ type: UserResponseDto })
-  @ApiConflictResponse({
-    type: ErrorResponseDto,
-    description: 'Email already used',
-  })
-  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
-  create(@Body() dto: CreateUserDto) {
-    return this.users.create(dto);
-  }
 
   @Get()
   @ApiOperation({ summary: 'List customers, newest id last' })

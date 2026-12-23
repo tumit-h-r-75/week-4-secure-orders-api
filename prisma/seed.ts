@@ -1,9 +1,22 @@
 // Fills the database with test data: 8 categories, 60 products,
-// 200 customers and 1000 orders spread over 2026.
+// 200 customers and 1000 orders spread over 2026, plus one admin.
 // Run with: npx prisma db seed   (it wipes the tables first)
+//
+// Login accounts (password = SEED_PASSWORD from .env):
+//   customer@example.com   customer, user 1, has orders
+//   customer2@example.com  customer, user 2, has orders (for the ownership demo)
+//   admin@example.com      admin
+// The other 198 customers have no usable password.
 import { faker } from '@faker-js/faker';
-import { OrderStatus } from '../src/generated/prisma/client.js';
+import bcrypt from 'bcryptjs';
+import { OrderStatus, Role } from '../src/generated/prisma/client.js';
 import { createPrisma } from '../scripts/lib/prisma.js';
+
+const seedPassword = process.env.SEED_PASSWORD;
+if (!seedPassword || seedPassword.length < 10) {
+  console.error('Set SEED_PASSWORD (10+ characters) in .env first');
+  process.exit(1);
+}
 
 const prisma = createPrisma();
 faker.seed(2026); // same data every run
@@ -25,8 +38,12 @@ const ORDERS = 1000;
 async function main() {
   // TRUNCATE ... RESTART IDENTITY so ids start from 1 again
   await prisma.$executeRawUnsafe(
-    'TRUNCATE order_items, orders, product_categories, products, categories, profiles, users RESTART IDENTITY CASCADE',
+    'TRUNCATE refresh_tokens, order_items, orders, product_categories, products, categories, profiles, users RESTART IDENTITY CASCADE',
   );
+  // hashed once and shared by the demo accounts, hashing 200 times would
+  // take ~30 s with bcryptjs
+  const demoHash = await bcrypt.hash(seedPassword!, 10);
+  const DEMO_EMAILS = ['customer@example.com', 'customer2@example.com'];
 
   await prisma.category.createMany({
     data: CATEGORIES.map((name) => ({ name, slug: name.toLowerCase() })),
@@ -38,9 +55,12 @@ async function main() {
     data: Array.from({ length: USERS }, (_, i) => {
       const firstName = faker.person.firstName();
       const lastName = faker.person.lastName();
+      const demo = DEMO_EMAILS[i];
       return {
-        name: `${firstName} ${lastName}`,
-        email: `${firstName}.${lastName}.${i + 1}@example.com`.toLowerCase(),
+        name: demo ? `Demo Customer ${i + 1}` : `${firstName} ${lastName}`,
+        email:
+          demo ?? `${firstName}.${lastName}.${i + 1}@example.com`.toLowerCase(),
+        passwordHash: demo ? demoHash : '!no-password',
         createdAt: faker.date.between({ from: '2025-06-01', to: '2025-12-31' }),
       };
     }),
@@ -111,6 +131,15 @@ async function main() {
       },
     });
   }
+
+  await prisma.user.create({
+    data: {
+      email: 'admin@example.com',
+      name: 'Shop Admin',
+      role: Role.ADMIN,
+      passwordHash: demoHash,
+    },
+  });
 
   const counts = await Promise.all([
     prisma.user.count(),

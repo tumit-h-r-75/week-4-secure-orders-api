@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Role } from '../../generated/prisma/client.js';
 
 export class ProfileResponseDto {
   @ApiProperty({ example: '+8801700000000', nullable: true, type: String })
@@ -21,6 +22,9 @@ export class UserResponseDto {
 
   @ApiProperty({ example: 'Rahim Uddin' })
   name: string;
+
+  @ApiProperty({ enum: Role, example: Role.CUSTOMER })
+  role: Role;
 
   @ApiProperty({ type: ProfileResponseDto, nullable: true })
   profile: ProfileResponseDto | null;

@@ -25,7 +25,11 @@ describe('Orders (e2e)', () => {
     prisma = app.get(PrismaService);
 
     const user = await prisma.user.create({
-      data: { email: `e2e-${run}@example.com`, name: 'E2E Customer' },
+      data: {
+        email: `e2e-${run}@example.com`,
+        name: 'E2E Customer',
+        passwordHash: '!no-password',
+      },
     });
     const a = await prisma.product.create({
       data: {

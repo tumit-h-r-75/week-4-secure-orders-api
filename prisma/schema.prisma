@@ -1,4 +1,4 @@
-// Shop schema for the Week 3 Orders API.
+// Shop schema for the Orders API (week 3), plus login and roles (week 4).
 // Tables use snake_case names (@@map / @map) so raw SQL reads naturally.
 // CHECK constraints can't be written here, they live in a hand-written migration.
 
@@ -12,6 +12,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
 enum OrderStatus {
   PENDING
   PAID
@@ -20,17 +25,42 @@ enum OrderStatus {
 }
 
 model User {
-  id        Int       @id @default(autoincrement())
-  email     String    @unique
-  name      String
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  name         String
+  // bcrypt hash, never the password itself. Never returned by the API.
+  passwordHash String    @map("password_hash")
+  role         Role      @default(CUSTOMER)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  profile Profile?
-  orders  Order[]
+  profile       Profile?
+  orders        Order[]
+  refreshTokens RefreshToken[]
 
   @@map("users")
+}
+
+// One row per refresh token handed out. Only the SHA-256 of the token is
+// stored. Every token from one login shares a familyId; when a token is used
+// it is revoked and replaced by a new one (rotation). If a revoked token comes
+// back, someone copied it, so the whole family is revoked.
+model RefreshToken {
+  id           Int       @id @default(autoincrement())
+  userId       Int       @map("user_id")
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById Int?      @map("replaced_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+  @@map("refresh_tokens")
 }
 
 // one-to-one with User

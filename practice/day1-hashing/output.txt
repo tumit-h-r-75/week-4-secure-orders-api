@@ -1,0 +1,22 @@
+1) same password hashed twice
+    $2b$10$Qjyyfwj.QRlL4hyzS9KGHOEyBDXOxkTHGvz2QN3KG3kPRTwd6iE9e
+    $2b$10$F0NEDHj/LjE5d7OaAstP0.vIkps5G/xxXGKehgwaQOCIIN9Aktupa
+    equal? false
+    format: $2b$ = algorithm, 10 = cost, next 22 chars = salt, rest = hash
+
+2) compare
+    right password : true
+    wrong password : false
+    not a hash     : false
+
+3) time per hash by cost
+    cost 8: 34 ms
+    cost 10: 145 ms
+    cost 12: 613 ms
+
+4) guesses per second on this laptop (one core)
+    sha256   : ~266,820
+    bcrypt 12: ~1.6
+
+5) 72 byte limit
+    72 x "x" vs 72 x "x" + "EXTRA" match? true

@@ -4,10 +4,12 @@ import { toPage } from '../common/pagination.js';
 import type { CreateUserDto } from './dto/create-user.dto.js';
 import type { UserResponseDto } from './dto/user-response.dto.js';
 
-const userSelect = {
+// passwordHash is left out on purpose: nothing the API returns ever has it
+export const userSelect = {
   id: true,
   email: true,
   name: true,
+  role: true,
   createdAt: true,
   profile: { select: { phone: true, address: true } },
 } as const;
@@ -16,15 +18,28 @@ const userSelect = {
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateUserDto): Promise<UserResponseDto> {
+  /** Only called from AuthService.register, with the password already hashed. */
+  async create(
+    dto: CreateUserDto,
+    passwordHash: string,
+  ): Promise<UserResponseDto> {
     const { phone, address, ...user } = dto;
     // duplicate email -> unique violation (P2002) -> 409 from the error filter
     return this.prisma.user.create({
       data: {
         ...user,
+        passwordHash,
         profile: phone || address ? { create: { phone, address } } : undefined,
       },
       select: userSelect,
+    });
+  }
+
+  /** For login only: the one place that reads passwordHash. */
+  findForLogin(email: string) {
+    return this.prisma.user.findFirst({
+      where: { email: email.toLowerCase(), deletedAt: null },
+      select: { ...userSelect, passwordHash: true },
     });
   }
 

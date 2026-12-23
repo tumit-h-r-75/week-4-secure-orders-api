@@ -1,0 +1,27 @@
+
+$ curl -s -X POST http://localhost:3400/v1/auth/register -H 'Content-Type: application/json' -d '{"email":"Rahim@Example.com","name":"Rahim Uddin","password":"my long passphrase 2026"}'
+{"id":201,"email":"rahim@example.com","name":"Rahim Uddin","role":"CUSTOMER","createdAt":"2026-12-23T10:31:29.015Z","profile":null}
+
+$ curl -s -X POST http://localhost:3400/v1/auth/register -H 'Content-Type: application/json' -d '{"email":"rahim@example.com","name":"Again","password":"my long passphrase 2026"}'
+{"statusCode":409,"error":"Conflict","message":"A record with this value already exists"}
+
+$ curl -s -X POST http://localhost:3400/v1/auth/register -H 'Content-Type: application/json' -d '{"email":"x@example.com","name":"Short","password":"123","role":"ADMIN"}'
+{"statusCode":422,"error":"Unprocessable Entity","message":"Validation failed","details":[{"field":"role","errors":["property role should not exist"]},{"field":"password","errors":["password must be longer than or equal to 10 characters"]}]}
+
+$ curl -s -X POST http://localhost:3400/v1/auth/login -H 'Content-Type: application/json' -d '{"email":"rahim@example.com","password":"my long passphrase 2026"}'
+{"id":201,"email":"rahim@example.com","name":"Rahim Uddin","role":"CUSTOMER","createdAt":"2026-12-23T10:31:29.015Z","profile":null}
+
+$ curl -s -X POST http://localhost:3400/v1/auth/login -H 'Content-Type: application/json' -d '{"email":"rahim@example.com","password":"wrong password"}'
+{"statusCode":401,"error":"Unauthorized","message":"Wrong email or password"}
+
+$ curl -s -X POST http://localhost:3400/v1/auth/login -H 'Content-Type: application/json' -d '{"email":"nobody@example.com","password":"wrong password"}'
+{"statusCode":401,"error":"Unauthorized","message":"Wrong email or password"}
+--- what is stored in the users table:
+ id  |       email       |                        password_hash                         |   role   
+-----+-------------------+--------------------------------------------------------------+----------
+ 201 | rahim@example.com | $2b$10$wrm4M4Zgz8OF/PPrhWIuf.dTSFRQYRbFyd0QPOdY.3t5UrS4NSm32 | CUSTOMER
+(1 row)
+
+--- does the plain password appear anywhere in the table?
+     0
+
