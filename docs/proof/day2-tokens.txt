@@ -1,0 +1,46 @@
+
+== 1. no token -> 401
+{"statusCode":401,"error":"Unauthorized","message":"Missing access token"}
+
+== 2. log in (refresh token comes back as a cookie)
+Set-Cookie: refresh_token=jPtuMmj1...; Path=/v1/auth; Expires=Wed, 30 Dec 2026 10:36:04 GMT; HttpOnly; SameSite=Strict
+{"accessToken":"eyJhbGciOiJIUzI1NiIs...","tokenType":"Bearer","expiresIn":900,"user":{"id":1,"email":"customer@example.com","name":"Demo Customer 1","role":"CUSTOMER","createdAt":"2025-07-13T04:53:50.089Z","profile":null}}
+
+
+== 3. payload of the access token (base64url, readable by anyone)
+{"sub":"1","role":"CUSTOMER","iat":1798022164,"exp":1798023064}
+
+== 4. /me with the token -> 200
+{"id":1,"email":"customer@example.com","name":"Demo Customer 1","role":"CUSTOMER","createdAt":"2025-07-13T04:53:50.089Z","profile":null}
+
+== 5. broken token -> 401
+{"statusCode":401,"error":"Unauthorized","message":"Invalid access token"}
+
+== 6. refresh -> new access token AND a new refresh token
+Set-Cookie: refresh_token=ErPkf2Pq...; Path=/v1/auth; Expires=Wed, 30 Dec 2026 10:36:05 GMT; HttpOnly; SameSite=Strict
+{"accessToken":"eyJhbGciOiJIUzI1NiIs...","tokenType":"Bearer","expiresIn":900,"user":{"id":1,"email":"customer@example.com","name":"Demo Customer 1","role":"CUSTOMER","createdAt":"2025-07-13T04:53:50.089Z","profile":null}}
+
+
+== 7. the OLD refresh token again (reuse) -> 401 and the whole family is revoked
+{"statusCode":401,"error":"Unauthorized","message":"Refresh token was already used"}
+
+== 8. so even the NEW refresh token from step 6 stops working (revoked with its family)
+{"statusCode":401,"error":"Unauthorized","message":"Refresh token was revoked"}
+
+== 9. log in again, log out (cookie is cleared), then send the old cookie anyway
+HTTP/1.1 204 No Content
+Set-Cookie: refresh_token=; Path=/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Strict
+{"statusCode":401,"error":"Unauthorized","message":"Missing refresh token"}
+{"statusCode":401,"error":"Unauthorized","message":"Refresh token was revoked"}
+(the second one shows logout revoked it on the server, not only in the browser)
+
+== 10. what the refresh_tokens table holds for this user (hashes only)
+ id |     token_hash      |  family  | revoked | replaced_by_id 
+----+---------------------+----------+---------+----------------
+  4 | 2d84c71935b09482... | 47b77bc5 | t       |              5
+  5 | 0bf01e99445d3242... | 47b77bc5 | t       |               
+  6 | fba8a38589636e39... | 613b5ed7 | t       |               
+(3 rows)
+
+--- app log line for step 7:
+[Nest] 21476  - 12/23/2026, 4:36:05 PM    WARN [RefreshTokensService] Refresh token reuse for user 1, family 47b77bc5-60b8-4d78-8666-ab000bc253b2 revoked

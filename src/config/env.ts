@@ -14,6 +14,21 @@ const envSchema = z.object({
   // bcryptjs is plain JS: cost 10 is ~145 ms here, cost 12 was ~610 ms
   // (see practice/day1-hashing). Below 10 is too cheap to guess against.
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(14).default(10),
+  // HS256 key. 32+ characters, e.g. `node -e "console.log(crypto.randomBytes(48).toString('base64url'))"`
+  JWT_ACCESS_SECRET: z
+    .string()
+    .min(32, 'must be at least 32 characters')
+    .refine((v) => !/change.?me|secret|example/i.test(v), {
+      message: 'still the placeholder from .env.example',
+    }),
+  // short on purpose: a stolen access token works until it expires
+  JWT_ACCESS_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(3600)
+    .default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
 });
 
 export type Env = z.infer<typeof envSchema>;

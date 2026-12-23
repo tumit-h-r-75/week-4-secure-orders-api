@@ -59,12 +59,17 @@ export class UsersService {
   }
 
   async findOne(id: number): Promise<UserResponseDto> {
-    const user = await this.prisma.user.findFirst({
+    const user = await this.findActive(id);
+    if (!user) throw new NotFoundException(`User ${id} not found`);
+    return user;
+  }
+
+  /** null for a missing or deleted user (refresh turns that into a 401) */
+  findActive(id: number): Promise<UserResponseDto | null> {
+    return this.prisma.user.findFirst({
       where: { id, deletedAt: null },
       select: userSelect,
     });
-    if (!user) throw new NotFoundException(`User ${id} not found`);
-    return user;
   }
 
   /** Soft delete: the row stays so old orders still point at a real customer. */
