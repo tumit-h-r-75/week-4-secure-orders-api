@@ -1,0 +1,9 @@
+$ bash scripts/demo/login-timing.sh   (before the fix)
+real account, wrong password:                   189 ms
+unknown email:                                  158 ms
+seeded account without a password (!no-password):9 ms
+
+$ bash scripts/demo/login-timing.sh   (after: placeholder hashes also run a bcrypt compare)
+real account, wrong password:                   163 ms
+unknown email:                                  155 ms
+seeded account without a password (!no-password):145 ms

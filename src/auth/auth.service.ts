@@ -71,7 +71,11 @@ export class AuthService {
   /** Same 401 for "no such email" and "wrong password". */
   private async validate(dto: LoginDto): Promise<UserResponseDto> {
     const user = await this.users.findForLogin(dto.email);
-    const ok = await verifyPassword(dto.password, user?.passwordHash);
+    const ok = await verifyPassword(
+      dto.password,
+      user?.passwordHash,
+      env().BCRYPT_ROUNDS,
+    );
     if (!user || !ok)
       throw new UnauthorizedException('Wrong email or password');
     const { passwordHash: _, ...safe } = user;
