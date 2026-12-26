@@ -1,5 +1,11 @@
 # API design (written before the code)
 
+> Week 3 document, kept as it was written. Changed in week 4: every route except
+> register/login/refresh/logout, `/health` and reading products needs a Bearer token;
+> `POST /v1/users` is gone (sign up is `POST /v1/auth/register`); `POST /v1/orders` no
+> longer takes `customerId` (the customer comes from the token); users and reports are
+> admin only. See the "Who can do what" table in the README.
+
 Shop API for the Week 3 build. Everything lives under `/v1`. URLs name resources
 (nouns), the HTTP method says what happens.
 

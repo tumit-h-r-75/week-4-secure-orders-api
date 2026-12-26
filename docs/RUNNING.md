@@ -70,3 +70,5 @@ npm run secrets:scan                 # gitleaks over this repo's history (Docker
 | Seed: `Set SEED_PASSWORD (10+ characters) in .env first` | missing `SEED_PASSWORD` | add it |
 | Login with a seeded customer other than the demo ones gives 401 | they have `!no-password` on purpose | use the 3 demo accounts |
 | `EADDRINUSE :3400` | something else on the port | change `PORT` in `.env` |
+| `service "postgres" has no container to start` | the container was removed (the data volume is still there) | `npm run db:up` creates it again with the same data |
+| `'oxlint' is not recognized` / tests print nothing | `node_modules` is missing | `npm install` |

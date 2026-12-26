@@ -149,8 +149,9 @@ Not built this week. Notes on the code flow, account linking and TOTP + recovery
   `.env` it started and `/health` answered.
 - `scripts/demo/full-demo.sh` + `docs/DEMO.md`: the 10 minute demo, output in
   `docs/proof/full-demo.txt`.
-- Updated the week 3 transaction demo: it logs in as the seeded customer first, because
-  orders need a token now and the body has no `customerId`.
+- (Done on Day 3 together with the ownership change) the week 3 transaction demo now logs
+  in as the seeded customer first, because orders need a token and the body has no
+  `customerId`.
 - Final check: 11 unit tests, 23 e2e tests, lint and build pass.
 
 ## Still not fully clear to me
@@ -163,3 +164,21 @@ Not built this week. Notes on the code flow, account linking and TOTP + recovery
   grace period; I haven't built that.
 - How OAuth account linking should behave when the Google email isn't verified (I only wrote
   notes).
+
+## Found while reviewing the week
+
+### Accounts without a password answered much faster
+
+I timed failed logins (`scripts/demo/login-timing.sh`, 20 tries each): wrong password ~189 ms,
+unknown email ~158 ms, but a seeded account with `!no-password` only **9 ms**.
+`bcrypt.compare` gives up at once when the stored value isn't a bcrypt hash, so the dummy
+hash trick I added on Day 1 didn't cover these accounts, and an attacker could tell they
+exist. Now anything that isn't a real bcrypt hash is compared against a dummy hash too
+(made with the same cost as new passwords): 163 / 155 / 145 ms
+(`docs/proof/login-timing.txt`). Lesson: measure the thing, don't assume it.
+
+### A new proof file tripped my own secret scan
+
+`docs/proof/full-demo.txt` (Day 5) has the same shortened access token as the Day 2 file, so
+`npm run secrets:scan` reported 1 leak again. Checked it, it's only the JWT header, and added
+it to `.gitleaksignore`. The scan only helps if I run it after every commit, not once.

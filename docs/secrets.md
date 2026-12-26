@@ -54,7 +54,8 @@ tokens are in the database, not signed with that key).
 ## Secrets managers (read about, not used here)
 
 `.env` is fine on my laptop. On a server the secrets should come from a secrets manager
-(AWS Secrets Manager, GCP Secret Manager, HashiCorp Vault, Doppler, or at least the
-platform's encrypted environment variables): one place to change them, access control, an
+(AWS Secrets Manager or SSM Parameter Store, GCP Secret Manager, HashiCorp Vault, Doppler,
+or at least the platform's encrypted environment variables; in CI, GitHub Actions secrets
+instead of values in the workflow file): one place to change them, access control, an
 audit log of who read what, and rotation without editing files on servers. The app doesn't
 change: it still reads `process.env`, `src/config/env.ts` still checks the values at startup.

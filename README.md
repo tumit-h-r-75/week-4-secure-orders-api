@@ -112,8 +112,9 @@ scan (`npm run secrets:scan`) so it doesn't happen again. Details:
 | Two customers and an admin: 401 / 403 / 404 cases | [docs/proof/day3-permissions.txt](docs/proof/day3-permissions.txt) |
 | gitleaks over all 4 repos, DB password rotation check | [docs/proof/day4-secret-scan.txt](docs/proof/day4-secret-scan.txt) |
 | The whole demo in one run | [docs/proof/full-demo.txt](docs/proof/full-demo.txt) |
+| Failed logins take the same time (no way to tell which emails exist) | [docs/proof/login-timing.txt](docs/proof/login-timing.txt) |
 
-Tests: 11 unit (`npm test`), 23 e2e against the local database (`npm run test:e2e`).
+Tests: 12 unit (`npm test`), 23 e2e against the local database (`npm run test:e2e`).
 
 ## Docs
 
@@ -144,5 +145,6 @@ test/          e2e tests (auth, permissions, orders) + helpers
 
 - Google OAuth and TOTP 2FA for admins (optional this week): notes only.
 - Rate limiting on `/v1/auth/login` (brute force). Planned with Redis later.
+- Old refresh token rows (expired or revoked) are never deleted; needs a scheduled cleanup.
 - No password reset / email verification flow; old seeded users have `!no-password`.
 - The CI workflow from week 2 still isn't pushed (my GitHub token lacks the `workflow` scope).
